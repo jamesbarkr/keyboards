@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Connor Barker <connorbarkr@gmail.com>
+ * Copyright 2022 James Barker
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "connorbarkr.h"
+#include "jamesbarkr.h"
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 	[_COLEMAK] = LAYOUT_qnr_kyria(
