@@ -10,8 +10,8 @@ RGB_MATRIX_EFFECT(warm_reactive)
 #define UNDERGLOW_SMOULDER_DEPTH 77
 // How far the underglow moves from the configured hue towards red while the embers are showing.
 #define UNDERGLOW_EMBER_HUE_SHIFT 14
-// A pressed key's peak level out of 255, set apart from the configured brightness so the built-in effects keep theirs. The board's limit is 176.
-#define KEYPRESS_BRIGHTNESS 150
+// A pressed key peaks at this percentage of the configured brightness, up to the board's limit.
+#define KEYPRESS_BRIGHTNESS_PERCENT 125
 #define KEYPRESS_FADE_MILLISECONDS 1200
 // How much the glow dims per unit of distance from the pressed key; adjacent keys are 15 to 18 units apart.
 #define KEYPRESS_SPREAD_DIMMING_PER_UNIT 7
@@ -70,7 +70,8 @@ static uint8_t calculate_keypress_glow(uint8_t led_index) {
 
 static hsv_t calculate_key_color(uint8_t led_index, uint8_t ember_strength) {
 	hsv_t key_color = rgb_matrix_config.hsv;
-	uint8_t keypress_brightness = scale8(calculate_keypress_glow(led_index), KEYPRESS_BRIGHTNESS);
+	uint8_t keypress_peak = MIN(key_color.v * KEYPRESS_BRIGHTNESS_PERCENT / 100, RGB_MATRIX_MAXIMUM_BRIGHTNESS);
+	uint8_t keypress_brightness = scale8(calculate_keypress_glow(led_index), keypress_peak);
 	uint16_t ember_glow = ember_strength == 0 ? 0 : (uint32_t)calculate_ember_glow(led_index) * ember_strength / 255;
 	// Scaled in one step from the 16-bit glow, so rounding happens once and every LED level gets used.
 	uint8_t ember_brightness = (uint32_t)ember_glow * EMBER_BRIGHTNESS_SCALE * key_color.v / (255 * 255) >> 8;
@@ -96,7 +97,7 @@ static hsv_t calculate_underglow_color(uint8_t led_index, uint8_t ember_strength
 	int32_t drift = (int32_t)calculate_ember_wave(100 + scramble_led_index(led_index, 40503) % 120, scramble_led_index(led_index, 25717)) - 32768;
 	int32_t deepest_drift = steady_level * UNDERGLOW_SMOULDER_DEPTH / 255;
 	int32_t drifting_level = steady_level + deepest_drift * drift / 32768 * ember_strength / 255;
-	underglow_color.v = MIN(drifting_level / 255, 255);
+	underglow_color.v = MIN(drifting_level / 255, RGB_MATRIX_MAXIMUM_BRIGHTNESS);
 	underglow_color.h -= scale8(UNDERGLOW_EMBER_HUE_SHIFT, ember_strength);
 	return underglow_color;
 }

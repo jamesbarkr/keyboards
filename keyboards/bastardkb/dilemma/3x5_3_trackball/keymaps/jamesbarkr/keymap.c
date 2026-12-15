@@ -16,18 +16,27 @@
  */
 
 #include "jamesbarkr.h"
+#include <math.h>
 
 // Roughly Bastard KB's stock scroll speed: one wheel tick per 0.06 inch of ball travel at 700 CPI.
 #define BALL_COUNTS_PER_SCROLL_TICK 40
 
-// Amber, at about half of the board's brightness limit.
-#define WARM_GLOW_HSV 22, 255, 120
+// Pointer speed multipliers: slow ball movement gets the first, and fast movement levels off at the second (1 is the sensor's own speed).
+#define POINTER_GAIN_WHEN_SLOW 0.4f
+#define POINTER_GAIN_WHEN_FAST 1.0f
+// Ball counts per report (one every 10 ms) at which the gain is about two-thirds of the way from slow to fast.
+#define POINTER_GAIN_SPEED_SCALE 8.0f
+
+// Amber.
+#define WARM_GLOW_HUE 22
+#define WARM_GLOW_SATURATION 255
 
 static bool is_drag_scrolling = false;
 
 static bool is_waiting_to_start_embers = false;
 
 static void step_to_next_lighting_effect(void);
+static report_mouse_t apply_pointer_acceleration(report_mouse_t mouse_report);
 static bool are_all_keys_released(void);
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
@@ -66,9 +75,9 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 	),
 	[_NUM] = LAYOUT_split_3x5_3(
 //	  		-------------------------------------------------			-------------------------------------------------
-			XXXXXX,   XXXXXX,   XXXXXX,   XXXXXX,   XXXXXX,             KC_PLUS,  KC_1,     KC_2,     KC_3,     KC_LT,
+			XXXXXX,   XXXXXX,   XXXXXX,   XXXXXX,   RM_VALU,            KC_PLUS,  KC_1,     KC_2,     KC_3,     KC_LT,
 //	  		-------------------------------------------------			-------------------------------------------------
-			XXXXXX,   XXXXXX,   MS_BTN2,  MS_BTN1,  XXXXXX,             KC_0,     KC_4,     KC_5,     KC_6,     KC_DOT,
+			XXXXXX,   XXXXXX,   MS_BTN2,  MS_BTN1,  RM_VALD,            KC_0,     KC_4,     KC_5,     KC_6,     KC_DOT,
 //	  		-------------------------------------------------			-------------------------------------------------
 			QC_MOD3,  QC_MOD2,  QC_MOD1,  RM_NEXT,  RM_TOGG,            KC_MINS,  KC_7,     KC_8,     KC_9,     KC_EQL,
 //	  		-------------------------------------------------			-------------------------------------------------
@@ -107,10 +116,10 @@ tap_dance_action_t tap_dance_actions[] = {
 
 _Static_assert(_MOUSE == AUTO_MOUSE_DEFAULT_LAYER, "AUTO_MOUSE_DEFAULT_LAYER in config.h must match _MOUSE");
 
-// Set on every boot, without saving, so an effect picked with RM_NEXT lasts only until the next power-up.
+// Effect and colour are set on every boot without saving, so RM_NEXT lasts until the next power-up; brightness keeps its saved value.
 void keyboard_post_init_user(void) {
 	rgb_matrix_mode_noeeprom(RGB_MATRIX_CUSTOM_warm_reactive);
-	rgb_matrix_sethsv_noeeprom(WARM_GLOW_HSV);
+	rgb_matrix_sethsv_noeeprom(WARM_GLOW_HUE, WARM_GLOW_SATURATION, rgb_matrix_get_val());
 }
 
 void pointing_device_init_user(void) {
@@ -150,7 +159,7 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
 	static int16_t unscrolled_ball_counts_y = 0;
 
 	if (!is_drag_scrolling) {
-		return mouse_report;
+		return apply_pointer_acceleration(mouse_report);
 	}
 
 	unscrolled_ball_counts_x += mouse_report.x;
@@ -162,6 +171,26 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
 	unscrolled_ball_counts_y %= BALL_COUNTS_PER_SCROLL_TICK;
 	mouse_report.x = 0;
 	mouse_report.y = 0;
+	return mouse_report;
+}
+
+// Slows the pointer for small careful movements and rises to full speed, then levels off, as the ball turns faster.
+static report_mouse_t apply_pointer_acceleration(report_mouse_t mouse_report) {
+	static float unsent_x = 0;
+	static float unsent_y = 0;
+
+	if (mouse_report.x == 0 && mouse_report.y == 0) {
+		return mouse_report;
+	}
+	float ball_counts_this_report = hypotf(mouse_report.x, mouse_report.y);
+	float gain = POINTER_GAIN_WHEN_FAST - (POINTER_GAIN_WHEN_FAST - POINTER_GAIN_WHEN_SLOW) * expf(-ball_counts_this_report / POINTER_GAIN_SPEED_SCALE);
+	// The fraction of a pixel that cannot be sent now is kept for the next report, so slow movement is not lost.
+	float scaled_x = mouse_report.x * gain + unsent_x;
+	float scaled_y = mouse_report.y * gain + unsent_y;
+	mouse_report.x = (mouse_xy_report_t)scaled_x;
+	mouse_report.y = (mouse_xy_report_t)scaled_y;
+	unsent_x = scaled_x - mouse_report.x;
+	unsent_y = scaled_y - mouse_report.y;
 	return mouse_report;
 }
 
