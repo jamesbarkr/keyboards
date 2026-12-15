@@ -20,6 +20,8 @@
 
 // Roughly Bastard KB's stock scroll speed: one wheel tick per 0.06 inch of ball travel at 700 CPI.
 #define BALL_COUNTS_PER_SCROLL_TICK 40
+// A third of the usual scroll speed while the sniping key is held.
+#define BALL_COUNTS_PER_SCROLL_TICK_WHEN_SNIPING 120
 
 // Pointer speed multipliers: slow ball movement gets the first, and fast movement levels off at the second (1 is the sensor's own speed).
 #define POINTER_GAIN_WHEN_SLOW 0.4f
@@ -170,13 +172,14 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
 		return apply_pointer_acceleration(mouse_report);
 	}
 
+	int16_t ball_counts_per_scroll_tick = is_sniping ? BALL_COUNTS_PER_SCROLL_TICK_WHEN_SNIPING : BALL_COUNTS_PER_SCROLL_TICK;
 	unscrolled_ball_counts_x += mouse_report.x;
 	unscrolled_ball_counts_y += mouse_report.y;
 	// Both axes negated to follow the natural-scroll convention.
-	mouse_report.h = -(unscrolled_ball_counts_x / BALL_COUNTS_PER_SCROLL_TICK);
-	mouse_report.v = -(unscrolled_ball_counts_y / BALL_COUNTS_PER_SCROLL_TICK);
-	unscrolled_ball_counts_x %= BALL_COUNTS_PER_SCROLL_TICK;
-	unscrolled_ball_counts_y %= BALL_COUNTS_PER_SCROLL_TICK;
+	mouse_report.h = -(unscrolled_ball_counts_x / ball_counts_per_scroll_tick);
+	mouse_report.v = -(unscrolled_ball_counts_y / ball_counts_per_scroll_tick);
+	unscrolled_ball_counts_x %= ball_counts_per_scroll_tick;
+	unscrolled_ball_counts_y %= ball_counts_per_scroll_tick;
 	mouse_report.x = 0;
 	mouse_report.y = 0;
 	return mouse_report;
