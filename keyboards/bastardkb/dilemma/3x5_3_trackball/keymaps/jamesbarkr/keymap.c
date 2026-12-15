@@ -26,12 +26,16 @@
 #define POINTER_GAIN_WHEN_FAST 1.0f
 // Ball counts per report (one every 10 ms) at which the gain is about two-thirds of the way from slow to fast.
 #define POINTER_GAIN_SPEED_SCALE 8.0f
+// Applied on top of the curve while the sniping key is held, for pixel-level work.
+#define POINTER_GAIN_WHEN_SNIPING 0.3f
 
 // Amber.
 #define WARM_GLOW_HUE 22
 #define WARM_GLOW_SATURATION 255
 
 static bool is_drag_scrolling = false;
+
+static bool is_sniping = false;
 
 static bool is_waiting_to_start_embers = false;
 
@@ -100,7 +104,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 //	  		-------------------------------------------------			-------------------------------------------------
 			______,   ______,   ______,   ______,   ______,             ______,   ______,   ______,   ______,   ______,
 //	  		-------------------------------------------------			-------------------------------------------------
-			______,   QC_SCRL,  MS_BTN2,  MS_BTN1,  ______,             QC_SCRL,  ______,   ______,   ______,   ______,
+			QC_SNIP,  QC_SCRL,  MS_BTN2,  MS_BTN1,  ______,             QC_SCRL,  ______,   ______,   ______,   ______,
 //	  		-------------------------------------------------			-------------------------------------------------
 			______,   ______,   ______,   ______,   ______,             ______,   ______,   ______,   ______,   ______,
 //	  		-------------------------------------------------			-------------------------------------------------
@@ -131,6 +135,10 @@ bool process_record_keymap(uint16_t keycode, keyrecord_t *record) {
 		is_drag_scrolling = record->event.pressed;
 		return false;
 	}
+	if (keycode == QC_SNIP) {
+		is_sniping = record->event.pressed;
+		return false;
+	}
 	if (keycode == RM_NEXT && record->event.pressed) {
 		step_to_next_lighting_effect();
 		return false;
@@ -149,9 +157,9 @@ static void step_to_next_lighting_effect(void) {
 	}
 }
 
-// Counts QC_SCRL as a mouse key so the auto mouse layer stays on while it is held.
+// Counts the scroll and sniping keys as mouse keys so the auto mouse layer stays on while they are held.
 bool is_mouse_record_user(uint16_t keycode, keyrecord_t *record) {
-	return keycode == QC_SCRL;
+	return keycode == QC_SCRL || keycode == QC_SNIP;
 }
 
 report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
@@ -184,6 +192,9 @@ static report_mouse_t apply_pointer_acceleration(report_mouse_t mouse_report) {
 	}
 	float ball_counts_this_report = hypotf(mouse_report.x, mouse_report.y);
 	float gain = POINTER_GAIN_WHEN_FAST - (POINTER_GAIN_WHEN_FAST - POINTER_GAIN_WHEN_SLOW) * expf(-ball_counts_this_report / POINTER_GAIN_SPEED_SCALE);
+	if (is_sniping) {
+		gain *= POINTER_GAIN_WHEN_SNIPING;
+	}
 	// The fraction of a pixel that cannot be sent now is kept for the next report, so slow movement is not lost.
 	float scaled_x = mouse_report.x * gain + unsent_x;
 	float scaled_y = mouse_report.y * gain + unsent_y;

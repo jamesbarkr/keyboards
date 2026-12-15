@@ -6,6 +6,7 @@ enum custom_keycodes {
 	KC_UDIR = SAFE_RANGE,
 	KC_TEQ,
 	QC_SCRL,
+	QC_SNIP,
 };
 
 enum layer_names {

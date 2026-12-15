@@ -3,9 +3,19 @@ RGB_MATRIX_EFFECT(warm_reactive)
 
 #ifdef RGB_MATRIX_CUSTOM_EFFECT_IMPLS
 
+#include "wpm.h"
+
 // Brightness scales are out of 255 and apply on top of the configured brightness.
 #define UNDERGLOW_BRIGHTNESS_SCALE 136
 #define EMBER_BRIGHTNESS_SCALE 234
+// Typing speed, in words a minute, at which the underglow is fully stoked.
+#define WORDS_PER_MINUTE_FOR_FULL_TYPING_HEAT 80
+// Added to UNDERGLOW_BRIGHTNESS_SCALE at full typing heat.
+#define UNDERGLOW_TYPING_BRIGHTNESS_BOOST 81
+// How far the underglow moves from the configured hue towards yellow at full typing heat.
+#define UNDERGLOW_TYPING_HUE_SHIFT 5
+// About 2 seconds from no typing heat to full at QMK's 60 frames a second.
+#define TYPING_HEAT_STEP_PER_FRAME 2
 // How far each underglow LED drifts above and below its steady level while the embers are showing, out of 255.
 #define UNDERGLOW_SMOULDER_DEPTH 77
 // How far the underglow moves from the configured hue towards red while the embers are showing.
@@ -85,10 +95,11 @@ static hsv_t calculate_key_color(uint8_t led_index, uint8_t ember_strength) {
 	return key_color;
 }
 
-// Steady while typing; once the embers are showing, it turns redder and each LED drifts brighter and dimmer on its own rhythm.
-static hsv_t calculate_underglow_color(uint8_t led_index, uint8_t ember_strength) {
+// Brighter and yellower the faster the typing; once the embers are showing, it turns redder and each LED drifts brighter and dimmer on its own rhythm.
+static hsv_t calculate_underglow_color(uint8_t led_index, uint8_t ember_strength, uint8_t typing_heat) {
 	hsv_t underglow_color = rgb_matrix_config.hsv;
-	int32_t steady_level = underglow_color.v * UNDERGLOW_BRIGHTNESS_SCALE;
+	int32_t steady_level = underglow_color.v * (UNDERGLOW_BRIGHTNESS_SCALE + scale8(UNDERGLOW_TYPING_BRIGHTNESS_BOOST, typing_heat));
+	underglow_color.h += scale8(UNDERGLOW_TYPING_HUE_SHIFT, typing_heat);
 	if (ember_strength == 0) {
 		underglow_color.v = steady_level / 255;
 		return underglow_color;
@@ -126,18 +137,30 @@ static uint8_t calculate_ember_strength_target(void) {
 	return milliseconds_into_fade_in * 255 / EMBER_FADE_IN_MILLISECONDS;
 }
 
-// A pressed key glows, spills softly onto its neighbours and fades; the underglow stays dim and steady; when idle, keys turn to embers and the underglow smoulders.
+// Moves one step closer to the typing speed each frame, so the underglow eases instead of jumping.
+static uint8_t ease_typing_heat_towards_typing_speed(uint8_t typing_heat) {
+	uint8_t typing_heat_target = MIN(get_current_wpm(), WORDS_PER_MINUTE_FOR_FULL_TYPING_HEAT) * 255 / WORDS_PER_MINUTE_FOR_FULL_TYPING_HEAT;
+	if (typing_heat < typing_heat_target) {
+		return MIN(qadd8(typing_heat, TYPING_HEAT_STEP_PER_FRAME), typing_heat_target);
+	}
+	return MAX(qsub8(typing_heat, TYPING_HEAT_STEP_PER_FRAME), typing_heat_target);
+}
+
+// A pressed key glows, spills softly onto its neighbours and fades; the underglow warms with typing speed; when idle, keys turn to embers and the underglow smoulders.
 static bool warm_reactive(effect_params_t *params) {
 	static uint8_t ember_strength = 0;
+	static uint8_t typing_heat = 0;
 	RGB_MATRIX_USE_LIMITS(led_min, led_max);
 
 	if (params->init) {
 		ember_strength = 0;
+		typing_heat = 0;
 	}
 	// QMK draws one frame over several calls; iter 0 is the first call of each frame.
 	if (params->iter == 0) {
 		uint8_t ember_strength_target = calculate_ember_strength_target();
 		ember_strength = ember_strength_target >= ember_strength ? ember_strength_target : qsub8(ember_strength, EMBER_FADE_OUT_STEP_PER_FRAME);
+		typing_heat = ease_typing_heat_towards_typing_speed(typing_heat);
 	}
 
 	for (uint8_t led_index = led_min; led_index < led_max; led_index++) {
@@ -145,7 +168,7 @@ static bool warm_reactive(effect_params_t *params) {
 			continue;
 		}
 		bool is_underglow = HAS_FLAGS(g_led_config.flags[led_index], LED_FLAG_UNDERGLOW);
-		rgb_t led_rgb = rgb_matrix_hsv_to_rgb(is_underglow ? calculate_underglow_color(led_index, ember_strength) : calculate_key_color(led_index, ember_strength));
+		rgb_t led_rgb = rgb_matrix_hsv_to_rgb(is_underglow ? calculate_underglow_color(led_index, ember_strength, typing_heat) : calculate_key_color(led_index, ember_strength));
 		rgb_matrix_set_color(led_index, led_rgb.r, led_rgb.g, led_rgb.b);
 	}
 	return rgb_matrix_check_finished_leds(led_max);

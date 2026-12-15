@@ -8,6 +8,8 @@
 
 // Lets the half that is not plugged in see idle time, so both halves turn to embers together.
 #define SPLIT_ACTIVITY_ENABLE
+// Shares the typing speed too, so both halves' underglow warms together.
+#define SPLIT_WPM_ENABLE
 
 // The default of 8 makes keys cut out mid-fade when typing fast.
 #define LED_HITS_TO_REMEMBER 16
