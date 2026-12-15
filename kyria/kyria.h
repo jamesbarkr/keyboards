@@ -1,5 +1,5 @@
 /* Copyright 2022 Thomas Baart <thomas@splitkb.com>
- * Copyright 2022 Connor Barker <connorbarkr@gmail.com>nn
+ * Copyright 2022 James Barker
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

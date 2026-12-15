@@ -17,5 +17,4 @@ MUSIC_ENABLE = no			# Keyboard audio music
 COMBO_ENABLE = no			# Key combos
 CAPS_WORD_ENABLE = yes		# Turn on caps word
 
-SRC += ./connorbarkr.c \
-	   ./features/os_mode.c
+SRC += ./jamesbarkr.c
