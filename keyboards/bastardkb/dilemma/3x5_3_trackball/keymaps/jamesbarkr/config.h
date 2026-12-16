@@ -2,6 +2,8 @@
 
 // Must equal _MOUSE in jamesbarkr.h; a number because config.h cannot see that enum.
 #define AUTO_MOUSE_DEFAULT_LAYER 5
+// Milliseconds the mouse layer stays on after the ball stops; QMK's default is 650.
+#define AUTO_MOUSE_TIME 750
 
 // Bastard KB's stock pointer speed; the sensor driver's own default of 1600 is much faster.
 #define PMW33XX_CPI 700

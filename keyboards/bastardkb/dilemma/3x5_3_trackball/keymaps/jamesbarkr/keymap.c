@@ -41,6 +41,7 @@ static bool is_sniping = false;
 
 static bool is_waiting_to_start_embers = false;
 
+static bool should_key_press_leave_mouse_layer(uint16_t keycode, keyrecord_t *record);
 static void step_to_next_lighting_effect(void);
 static report_mouse_t apply_pointer_acceleration(report_mouse_t mouse_report);
 static bool are_all_keys_released(void);
@@ -141,6 +142,9 @@ bool process_record_keymap(uint16_t keycode, keyrecord_t *record) {
 		is_sniping = record->event.pressed;
 		return false;
 	}
+	if (record->event.pressed && should_key_press_leave_mouse_layer(keycode, record)) {
+		auto_mouse_reset_trigger(true);
+	}
 	if (keycode == RM_NEXT && record->event.pressed) {
 		step_to_next_lighting_effect();
 		return false;
@@ -149,6 +153,16 @@ bool process_record_keymap(uint16_t keycode, keyrecord_t *record) {
 		is_waiting_to_start_embers = true;
 	}
 	return true;
+}
+
+// QMK leaves the mouse layer on a typed key only once the ball has settled, and never on a thumb layer key; this covers both.
+static bool should_key_press_leave_mouse_layer(uint16_t keycode, keyrecord_t *record) {
+	if (!layer_state_is(_MOUSE) || get_auto_mouse_key_tracker() > 0) {
+		return false;
+	}
+	// Modifiers keep the layer on so that Cmd-click and Shift-click still work.
+	bool is_modifier_hold = IS_MODIFIER_KEYCODE(keycode) || IS_QK_ONE_SHOT_MOD(keycode) || (IS_QK_MOD_TAP(keycode) && record->tap.count == 0);
+	return !is_modifier_hold && keymap_key_to_keycode(_MOUSE, record->event.key) == KC_TRNS;
 }
 
 // Solid colour is built into QMK and cannot be compiled out, so stepping skips over it.
